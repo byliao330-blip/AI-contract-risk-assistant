@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>合同明镜 - AI合同风险分析助手</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪞</text></svg>">
+    <link rel="stylesheet" href="/static/style.css?v=6">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="logo">
+                <span class="logo-icon">🪞</span>
+                <h1>合同明镜</h1>
+            </div>
+            <p class="subtitle">AI合同风险分析助手</p>
+            <p class="description">上传合同，AI自动识别风险条款，生成修改建议与协商话术。</p>
+            <div class="capability-tags">
+                <span class="cap-tag">🔍 风险识别</span>
+                <span class="cap-tag">✏️ 修改建议</span>
+                <span class="cap-tag">💬 协商话术</span>
+            </div>
+        </header>
+
+        <main>
+            <section id="upload-section" class="upload-section">
+                <h2>上传合同文件</h2>
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-icon">📄</div>
+                    <p class="upload-text">拖拽文件到此处，或点击选择文件</p>
+                    <p class="upload-hint">支持 PDF / Word / TXT 格式，最大 10MB</p>
+                    <input type="file" id="fileInput" accept=".pdf,.docx,.txt" hidden>
+                </div>
+
+                <div class="selected-file" id="selectedFile" style="display:none;">
+                    <span class="file-name" id="fileName"></span>
+                    <span class="file-size" id="fileSize"></span>
+                    <button class="btn-remove" id="removeFile">×</button>
+                </div>
+
+                <div class="divider">
+                    <span>或</span>
+                </div>
+
+                <div class="upload-options">
+                    <button class="btn-toggle" id="toggleImage">📷 上传合同图片</button>
+                    <button class="btn-toggle" id="toggleText">粘贴合同文本</button>
+                </div>
+
+                <div class="image-input-wrapper" id="imageInputWrapper" style="display:none;">
+                    <div class="image-upload-area" id="imageUploadArea">
+                        <div class="upload-icon-small">📷</div>
+                        <p>点击选择或拖拽合同照片</p>
+                        <p class="upload-hint">支持 JPG / PNG，Agent 会自动识别图片中的合同文字</p>
+                        <input type="file" id="imageInput" accept="image/*" multiple hidden>
+                    </div>
+                    <div class="image-preview-list" id="imagePreviewList"></div>
+                </div>
+
+                <div class="text-input-wrapper" id="textInputWrapper" style="display:none;">
+                    <textarea id="textInput" placeholder="在此粘贴合同文本..." rows="8"></textarea>
+                </div>
+
+                <button class="btn-demo" id="demoBtn">✨ 体验 Demo（示例租赁合同）</button>
+                <button class="btn-analyze" id="analyzeBtn" disabled>生成合同风险报告</button>
+            </section>
+
+            <div class="contract-types-module">
+                <p class="contract-types-text">
+                    <span class="ct-label">适用合同类型：</span>
+                    🏠 房屋租赁合同 · 💼 劳动合同 · 🛒 买卖合同 · 🤝 服务合同 · 📄 委托合同 · 🏢 商业合作协议
+                </p>
+                <p class="contract-type-hint">覆盖个人生活与工作场景中的常见合同风险分析，AI 自动识别合同类型。</p>
+            </div>
+
+            <section id="loading-section" class="loading-section" style="display:none;">
+                <div class="doc-scan">
+                    <div class="doc-paper">
+                        <div class="doc-line"></div>
+                        <div class="doc-line"></div>
+                        <div class="doc-line"></div>
+                        <div class="doc-line short"></div>
+                        <div class="doc-line"></div>
+                        <div class="doc-line short"></div>
+                        <div class="doc-line"></div>
+                    </div>
+                    <div class="scan-beam"></div>
+                </div>
+                <p class="loading-text" id="loadingText">正在读取合同内容...</p>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+            </section>
+
+            <section id="error-section" class="error-section" style="display:none;">
+                <div class="error-icon">❌</div>
+                <h3 id="errorTitle">分析失败</h3>
+                <p id="errorMessage"></p>
+                <button class="btn-retry" id="retryBtn">重新分析</button>
+            </section>
+
+            <section id="result-section" class="result-section" style="display:none;">
+                <div class="result-header">
+                    <h2>📋 合同风险分析报告</h2>
+                    <div class="result-actions">
+                        <button class="btn-copy-summary" id="copySummaryBtn">📋 复制报告摘要</button>
+                        <button class="btn-reset" id="resetBtn">重新分析</button>
+                    </div>
+                </div>
+
+                <nav class="result-nav" id="resultNav">
+                    <a href="#scoreCard" class="nav-item active">① 评分</a>
+                    <a href="#contractInfo" class="nav-item">② 合同信息</a>
+                    <a href="#riskSection" class="nav-item">③ 风险条款</a>
+                    <a href="#suggestionSection" class="nav-item">④ 修改建议</a>
+                    <a href="#checklistSection" class="nav-item">⑤ 检查清单</a>
+                    <a href="#scriptSection" class="nav-item">⑥ 沟通话术</a>
+                </nav>
+
+                <div class="score-card" id="scoreCard">
+                    <div class="score-card-left">
+                        <svg class="score-ring" width="120" height="120" viewBox="0 0 120 120">
+                            <circle class="score-ring-bg" cx="60" cy="60" r="52" fill="none" stroke="#e5e7eb" stroke-width="10"/>
+                            <circle class="score-ring-fill" id="scoreRingFill" cx="60" cy="60" r="52" fill="none" stroke="#4f7cff" stroke-width="10" stroke-linecap="round" stroke-dasharray="327" stroke-dashoffset="327" transform="rotate(-90 60 60)"/>
+                        </svg>
+                        <div class="score-ring-text">
+                            <span class="score-ring-num" id="finalScore">-</span>
+                            <span class="score-ring-unit">分</span>
+                        </div>
+                    </div>
+                    <div class="score-card-right">
+                        <div class="score-card-row">
+                            <span class="label">合同类型</span>
+                            <span class="value" id="contractType">-</span>
+                        </div>
+                        <div class="score-card-row">
+                            <span class="label">风险等级</span>
+                            <span class="value risk-badge" id="riskLevel">-</span>
+                        </div>
+                        <div class="score-card-row">
+                            <span class="label">签署建议</span>
+                            <span class="value" id="signSuggestion">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="risk-summary-card" id="riskSummaryCard">
+                    <div class="risk-summary-header">
+                        <span class="risk-summary-icon">💡</span>
+                        <span class="risk-summary-title">风险摘要</span>
+                    </div>
+                    <p class="risk-summary-text" id="riskSummaryText">-</p>
+                </div>
+
+                <div class="score-detail-card" id="scoreDetailCard">
+                    <div class="score-detail-header" id="scoreDetailHeader">
+                        <h3>📊 风险评分依据</h3>
+                        <span class="toggle-icon">▸</span>
+                    </div>
+                    <div class="score-detail-body" id="scoreDetailBody">
+                        <div class="deduction-list" id="deductionList"></div>
+                        <p class="score-explain">评分基于合同条款完整性、双方权责平衡及潜在纠纷风险综合计算。</p>
+                    </div>
+                </div>
+
+                <div class="info-card" id="contractInfo">
+                    <div class="info-group">
+                        <h4 class="info-group-title">合同主体</h4>
+                        <div class="info-grid" id="partyGrid"></div>
+                    </div>
+                    <div class="info-group">
+                        <h4 class="info-group-title">合同标的信息</h4>
+                        <div class="info-grid" id="subjectGrid"></div>
+                    </div>
+                    <div class="info-group" id="summaryGroup" style="display:none;">
+                        <h4 class="info-group-title">核心标的</h4>
+                        <p class="info-summary-text" id="infoSummary"></p>
+                    </div>
+                    <div class="info-group" id="analysisTimeGroup" style="display:none;">
+                        <h4 class="info-group-title">分析时间</h4>
+                        <p class="info-summary-text" id="analysisTime"></p>
+                    </div>
+                </div>
+
+                <div class="section-card" id="riskSection">
+                    <h3>⚠️ 风险条款分析</h3>
+                    <div class="risk-stats" id="riskStats"></div>
+                    <div class="risk-list" id="riskList"></div>
+                </div>
+
+                <div class="section-card" id="suggestionSection">
+                    <h3>🔧 修改建议</h3>
+                    <div class="suggestion-list" id="suggestionList"></div>
+                </div>
+
+                <div class="section-card" id="checklistSection">
+                    <h3>📋 签署前检查清单</h3>
+                    <div class="checklist" id="checklist"></div>
+                </div>
+
+                <div class="section-card" id="scriptSection">
+                    <h3>💬 沟通话术</h3>
+                    <p class="section-desc">AI 根据风险条款自动生成协商表达，帮助用户降低沟通成本。</p>
+                    <div class="tabs">
+                        <button class="tab-btn active" data-tab="mild">温和版</button>
+                        <button class="tab-btn" data-tab="firm">坚定版</button>
+                    </div>
+                    <div class="script-list" id="scriptList"></div>
+                </div>
+
+                <div class="meta-info">
+                    <p class="meta-powered">Powered by InfiniSynapse Agent</p>
+                    <p class="meta-capabilities">支持文本、PDF、Word 及图片合同智能分析</p>
+                    <p class="meta-disclaimer">本产品基于 AI 技术进行合同风险识别与分析，分析结果仅作为签署前风险参考，不构成法律意见。如涉及重大合同事项，建议咨询专业人士。</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/static/app.js?v=6"></script>
+</body>
+</html>

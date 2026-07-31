@@ -323,6 +323,39 @@ function resetToUpload() {
     checkAnalyzeEnabled();
 }
 
+const INVALID_FIELD_VALUES = new Set(['', '未识别到相关信息', '未识别', '无', '全部未填写', '未填写', '-', '/', '—', '暂未识别']);
+const INVALID_FIELD_SUBSTRINGS = ['⚠️', '全部未填写', '未识别', '- 出租方', '- 承租方', '/租金/期限', '身份证：', '身份证:', '(以下简称'];
+const INVALID_FIELD_PATTERNS = [
+    /^[\s\-/：:、|]+$/,
+    /^\d+[\.、]?\s*$/,
+    /^[_\s]{2,}$/,
+    /_{3,}/,
+];
+function isValidField(v) {
+    if (v === null || v === undefined) return false;
+    const val = String(v).trim();
+    if (INVALID_FIELD_VALUES.has(val)) return false;
+    if (val.length < 2) return false;
+    for (const sub of INVALID_FIELD_SUBSTRINGS) {
+        if (val.includes(sub)) return false;
+    }
+    for (const pattern of INVALID_FIELD_PATTERNS) {
+        if (pattern.test(val)) return false;
+    }
+    return true;
+}
+function escapeHtml(s) {
+    return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+const UNRECOGNIZED_TEXT = '暂未识别';
+const ALL_INVALID_TEXT = '暂未识别到有效信息';
+const IMAGE_HINT_TEXT = '图片合同信息提取受图片质量影响，建议上传更清晰图片或使用文本输入。';
+
 const CONTRACT_TYPE_LABELS = {
     '房屋租赁合同': { partyLabels: ['出租方', '承租方'], subjectLabels: ['房屋地址', '租金', '租赁期限', '押金'] },
     '劳动合同': { partyLabels: ['用人单位', '员工'], subjectLabels: ['工作地点', '薪酬', '合同期限', '社保公积金'] },
@@ -471,7 +504,7 @@ function getRiskSeverity(level) {
 }
 
 function renderContractInfo(ci) {
-    const isEmptyVal = (v) => !v || v === '合同未约定' || v === '未填写' || v === '未识别' || v === '无' || v === '全部未填写' || v === '未识别到相关信息';
+    const isEmptyVal = (v) => !v || v === '合同未约定' || !isValidField(v);
 
     // 过滤 summary 中的模型内部解释标记
     function cleanSummary(text) {
@@ -496,14 +529,20 @@ function renderContractInfo(ci) {
         { label: labels.partyLabels[0], value: ci.lessor },
         { label: labels.partyLabels[1], value: ci.lessee },
     ];
-    partyGrid.innerHTML = partyFields.map(f => {
-        const val = f.value || '';
-        const isEmpty = isEmptyVal(val);
-        return `<div class="info-field">
-            <span class="info-label">${f.label}</span>
-            <span class="info-value ${isEmpty ? 'info-empty' : ''}">${isEmpty ? '未识别到相关信息' : val}</span>
+    const partyAllInvalid = partyFields.every(f => !isValidField(f.value));
+    if (partyAllInvalid) {
+        partyGrid.innerHTML = `<div class="info-field info-field-all-invalid">
+            <span class="info-value info-empty">${ALL_INVALID_TEXT}</span>
         </div>`;
-    }).join('');
+    } else {
+        partyGrid.innerHTML = partyFields.map(f => {
+            const valid = isValidField(f.value);
+            return `<div class="info-field">
+                <span class="info-label">${f.label}</span>
+                <span class="info-value ${!valid ? 'info-empty' : ''}">${!valid ? UNRECOGNIZED_TEXT : escapeHtml(String(f.value))}</span>
+            </div>`;
+        }).join('');
+    }
 
     const subjectGrid = document.getElementById('subjectGrid');
     const subjectFields = [
@@ -512,14 +551,36 @@ function renderContractInfo(ci) {
         { label: labels.subjectLabels[2], value: ci.lease_term },
         { label: labels.subjectLabels[3], value: ci.deposit },
     ];
-    subjectGrid.innerHTML = subjectFields.map(f => {
-        const val = f.value || '';
-        const isEmpty = isEmptyVal(val);
-        return `<div class="info-field">
-            <span class="info-label">${f.label}</span>
-            <span class="info-value ${isEmpty ? 'info-empty' : ''}">${isEmpty ? '未识别到相关信息' : val}</span>
+    const subjectAllInvalid = subjectFields.every(f => !isValidField(f.value));
+    if (subjectAllInvalid) {
+        subjectGrid.innerHTML = `<div class="info-field info-field-all-invalid">
+            <span class="info-value info-empty">${ALL_INVALID_TEXT}</span>
         </div>`;
-    }).join('');
+    } else {
+        subjectGrid.innerHTML = subjectFields.map(f => {
+            const valid = isValidField(f.value);
+            return `<div class="info-field">
+                <span class="info-label">${f.label}</span>
+                <span class="info-value ${!valid ? 'info-empty' : ''}">${!valid ? UNRECOGNIZED_TEXT : escapeHtml(String(f.value))}</span>
+            </div>`;
+        }).join('');
+    }
+
+    const imageHintGroup = document.getElementById('imageHintGroup');
+    if (imageHintGroup) {
+        const isImageMode = (!currentFile && currentImages.length > 0);
+        const shouldShowHint = isImageMode && (partyAllInvalid || subjectAllInvalid);
+        imageHintGroup.style.display = shouldShowHint ? 'block' : 'none';
+    } else if ((!currentFile && currentImages.length > 0) && (partyAllInvalid || subjectAllInvalid)) {
+        const contractInfoCard = document.getElementById('contractInfo');
+        if (contractInfoCard) {
+            const hint = document.createElement('div');
+            hint.id = 'imageHintGroup';
+            hint.className = 'info-group image-hint';
+            hint.innerHTML = `<p class="info-summary-text" style="color:#b8860b;">${IMAGE_HINT_TEXT}</p>`;
+            contractInfoCard.appendChild(hint);
+        }
+    }
 
     const summaryGroup = document.getElementById('summaryGroup');
     const cleanedSummary = cleanSummary(ci.summary);
@@ -735,7 +796,7 @@ document.getElementById('copySummaryBtn').addEventListener('click', () => {
     if (sb.risk_summary) {
         text += `风险摘要：${sb.risk_summary}\n`;
     }
-    text += `出租方：${ci.lessor || '未识别到相关信息'}  承租方：${ci.lessee || '未识别到相关信息'}\n`;
+    text += `出租方：${isValidField(ci.lessor) ? ci.lessor : UNRECOGNIZED_TEXT}  承租方：${isValidField(ci.lessee) ? ci.lessee : UNRECOGNIZED_TEXT}\n`;
     if (risks.length > 0) {
         let high = 0, medium = 0, low = 0;
         risks.forEach(r => {

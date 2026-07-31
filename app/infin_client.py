@@ -13,6 +13,49 @@ class InfiniSynapseError(Exception):
     pass
 
 
+# 无效字段值集合（低可信度的占位文本）
+_INVALID_FIELD_VALUES = {
+    "", "未识别到相关信息", "未识别", "无", "全部未填写", "未填写",
+    "全部未填写", "-", "/", "—", "未识别到", "null", "None", "未识别到合同信息",
+}
+
+# 无效字段模式：包含这些子串视为无效
+_INVALID_FIELD_SUBSTRINGS = (
+    "⚠️", "全部未填写", "未识别",
+    "- 出租方", "- 承租方",
+    "/租金/期限",
+    "身份证：", "身份证:",
+    "(以下简称",
+)
+
+# 无效字段正则
+_INVALID_FIELD_PATTERNS = [
+    r'^[\s\-/：:、|]+$',  # 纯符号
+    r'^\d+[\.\、]?\s*$',  # 纯数字编号 "2." "1、"
+    r'^[_\s]{2,}$',  # 连续下划线或空格
+    r'_{3,}',  # 3个以上连续下划线
+]
+
+
+def is_valid_field(value) -> bool:
+    """判断字段值是否为有效识别结果，用于前端展示层过滤"""
+    if value is None:
+        return False
+    val = str(value).strip()
+    if val in _INVALID_FIELD_VALUES:
+        return False
+    if len(val) < 2:
+        return False
+    for sub in _INVALID_FIELD_SUBSTRINGS:
+        if sub in val:
+            return False
+    import re
+    for pattern in _INVALID_FIELD_PATTERNS:
+        if re.search(pattern, val):
+            return False
+    return True
+
+
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "contract_guard_prompt.txt"
 
 _POLL_INTERVAL = 2
@@ -486,11 +529,16 @@ class InfiniSynapseClient:
 
         # P0 修改3：只处理 contract_info 中的字段值，不做全局字符串替换
         # 将异常泛化值统一为"未识别到相关信息"，避免污染"无固定期限劳动合同"等正常文本
-        INVALID_FIELD_VALUES = {"", "未识别", "无", "全部未填写", "未填写", "未识别到", "null", "None", "未识别到合同信息"}
+        # 使用 is_valid_field 统一过滤模板占位符（连续下划线、纯数字编号、"- 出租方/"等）
         for field in ["lessor", "lessee", "address", "rent_amount", "lease_term", "deposit"]:
             val = ci.get(field)
-            if val is None or str(val).strip() in INVALID_FIELD_VALUES:
+            if not is_valid_field(val):
                 ci[field] = "未识别到相关信息"
+
+        # 清洗 summary 中的模板占位文本
+        summary_val = ci.get("summary", "")
+        if summary_val and not is_valid_field(summary_val):
+            ci["summary"] = ""
 
         # Phase 9.2 修改2：根据最终 contract_type 清理跨类型字段污染
         # 防御性同步：确保使用 ci 中的最终 contract_type
@@ -533,7 +581,7 @@ class InfiniSynapseClient:
         # 同步 risk_level 和 sign_suggestion
         if final_score >= 80:
             risk_level = "低风险"
-            sign_suggestion = "可以签署"
+            sign_suggestion = "暂未发现明显风险，建议结合实际情况确认"
         elif final_score >= 60:
             risk_level = "中风险"
             sign_suggestion = "建议确认部分条款后签署"
@@ -812,21 +860,13 @@ class InfiniSynapseClient:
                 if not is_empty(ci.get("deposit")):
                     break
 
-        # 模板占位符过滤：包含这些关键词的提取值视为无效
-        template_markers = (
-            "以下简称", "身份证", "甲方", "乙方",
-            "自愿", "平等", "互利", "协商一致", "订立本合同",
-        )
-
-        def is_template_text(val: str) -> bool:
-            if not val or not isinstance(val, str):
-                return False
-            return any(kw in val for kw in template_markers)
-
+        # 模板占位符过滤：使用全局 is_valid_field 函数进行字段可信度判断
+        # 只过滤明显模板占位符（连续下划线、纯数字编号、"- 出租方/"等），不误伤正常合同语句
+        # 注意：不包含"甲方""乙方""自愿""平等"等正常合同用词
         # 确保所有字段都有值，并过滤模板占位符
         for field in ["lessor", "lessee", "address", "rent_amount", "lease_term", "deposit"]:
             val = ci.get(field)
-            if is_empty(val) or is_template_text(str(val)):
+            if is_empty(val) or not is_valid_field(val):
                 ci[field] = "未识别到相关信息"
 
         return ci
@@ -1511,7 +1551,7 @@ class InfiniSynapseClient:
 
         if final_score >= 80:
             risk_level = risk_level if risk_level != "未评估" else "低风险"
-            sign_suggestion = "可以签署"
+            sign_suggestion = "暂未发现明显风险，建议结合实际情况确认"
         elif final_score >= 60:
             risk_level = risk_level if risk_level != "未评估" else "中风险"
             sign_suggestion = "建议确认部分条款后签署"

@@ -812,9 +812,21 @@ class InfiniSynapseClient:
                 if not is_empty(ci.get("deposit")):
                     break
 
-        # 确保所有字段都有值
+        # 模板占位符过滤：包含这些关键词的提取值视为无效
+        template_markers = (
+            "以下简称", "身份证", "甲方", "乙方",
+            "自愿", "平等", "互利", "协商一致", "订立本合同",
+        )
+
+        def is_template_text(val: str) -> bool:
+            if not val or not isinstance(val, str):
+                return False
+            return any(kw in val for kw in template_markers)
+
+        # 确保所有字段都有值，并过滤模板占位符
         for field in ["lessor", "lessee", "address", "rent_amount", "lease_term", "deposit"]:
-            if is_empty(ci.get(field)):
+            val = ci.get(field)
+            if is_empty(val) or is_template_text(str(val)):
                 ci[field] = "未识别到相关信息"
 
         return ci

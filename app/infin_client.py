@@ -29,7 +29,7 @@ class InfiniSynapseClient:
     def __init__(self):
         self.api_url = settings.INFIN_API_URL.rstrip("/")
         self.api_key = settings.INFIN_API_KEY
-        self.knowledge_bases = settings.INFIN_KNOWLEDGE_BASES
+        self.knowledge_bases = [b.strip() for b in settings.INFIN_KNOWLEDGE_BASES.split(",") if b.strip()]
         self.timeout = settings.LLM_TIMEOUT
         self._mock_mode = not self.api_key
         self._system_prompt = None
